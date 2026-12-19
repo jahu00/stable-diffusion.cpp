@@ -10,6 +10,15 @@
 #include "runtime/guidance.h"
 
 namespace sd::api {
+
+    // LiliPixel draws square 16/32/64 sprites; anything else is rejected early with
+    // a clear message instead of failing deep in the runner.
+    static int lilipixel_canvas(int requested) {
+        if (requested != 16 && requested != 32 && requested != 64) {
+            throw dgl::Error(SD_STATUS_INVALID_ARGUMENT, "LiliPixel supports square canvases of 16, 32 or 64 pixels");
+        }
+        return requested;
+    }
     std::string GenerationTemplate::render(const std::string& name, const nlohmann::json& overrides) const {
         nlohmann::json parameters     = fields;
         parameters["flags"]           = flags;
@@ -189,7 +198,11 @@ namespace sd::api {
         if (vae_path.empty())
             vae_path = text(settings.model_path).empty() ? primary : text(settings.model_path);
         auto text_options = loader_options(settings, SDBackendModule::TE, definition);
-        for (const auto& [key, path] : std::map<std::string, const char*>{{"tokenizer", settings.tokenizer}, {"vision_path", settings.llm_vision_path}, {"connectors_path", settings.embeddings_connectors_path}, {"t5_path", settings.t5xxl_path}, {"clip_l_path", settings.clip_l_path}, {"clip_g_path", settings.clip_g_path}})
+        // pair (not map<string, ...>): the optional paths may be null and a std::string
+        // key would throw on construction from null.
+        const std::pair<const char*, const char*> text_option_keys[] = {
+            {"tokenizer", settings.tokenizer}, {"vision_path", settings.llm_vision_path}, {"connectors_path", settings.embeddings_connectors_path}, {"t5_path", settings.t5xxl_path}, {"clip_l_path", settings.clip_l_path}, {"clip_g_path", settings.clip_g_path}};
+        for (const auto& [key, path] : text_option_keys)
             if (path && *path)
                 text_options[key] = path;
         if (sd_version_is_ltxav(definition.version) || definition.version == VERSION_P_H3_IMAGE)
@@ -240,9 +253,13 @@ namespace sd::api {
         // Both draw in pixel space at one fixed size rather than adapting to the
         // requested canvas.
         values["width"]        = sd_version_is_minit2i(definition.version) ? 512
-                                 : sd_version_is_rd_flow(definition.version) ? 64 : sd::align_image_dimension(image.width, multiple);
+                                 : sd_version_is_rd_flow(definition.version) ? 64
+                                 : sd_version_is_lili_pixel(definition.version) ? lilipixel_canvas(image.width)
+                                 : sd::align_image_dimension(image.width, multiple);
         values["height"]       = sd_version_is_minit2i(definition.version) ? 512
-                                 : sd_version_is_rd_flow(definition.version) ? 64 : sd::align_image_dimension(image.height, multiple);
+                                 : sd_version_is_rd_flow(definition.version) ? 64
+                                 : sd_version_is_lili_pixel(definition.version) ? lilipixel_canvas(image.height)
+                                 : sd::align_image_dimension(image.height, multiple);
         const auto axes        = tiling_options(image.vae_tiling_params, image.circular_x, image.circular_y);
         auto schedule_options  = nlohmann::json::object();
         if (std::isfinite(image.sample_params.flow_shift))

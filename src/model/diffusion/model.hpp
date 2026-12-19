@@ -105,6 +105,10 @@ struct MiniT2IDiffusionExtra {
     const sd::Tensor<float>* mask = nullptr;
 };
 
+struct LiliPixelDiffusionExtra {
+    const sd::Tensor<float>* text_mask = nullptr;  // [L], 0 = padding; an all-zero mask is the unconditional (null-caption) branch
+};
+
 struct RDFlowDiffusionExtra {
     const sd::Tensor<float>* text_mask  = nullptr;  // [L], 0 = padding, all-zero row = unconditional
     const sd::Tensor<float>* self_cond  = nullptr;  // [64, 64, 4, B], null on the first step
@@ -168,6 +172,7 @@ using DiffusionExtraParams = std::variant<std::monostate,
                                           MiniMaxH3DiffusionExtra,
                                           MiniT2IDiffusionExtra,
                                           RDFlowDiffusionExtra,
+                                          LiliPixelDiffusionExtra,
                                           SenseNovaU1DiffusionExtra,
                                           HunyuanVideoDiffusionExtra,
                                           LLaDAImageDiffusionExtra,

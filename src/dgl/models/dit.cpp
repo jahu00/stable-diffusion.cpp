@@ -15,6 +15,7 @@
 #include "model/diffusion/animatediff.hpp"
 #include "model/diffusion/minimax_h3.hpp"
 #include "model/diffusion/rd_flow.hpp"
+#include "model/diffusion/lili_pixel.hpp"
 #include "model/diffusion/z_image.hpp"
 #include "model_definition.h"
 #include "runtime/denoiser.hpp"
@@ -477,6 +478,19 @@ namespace sd::dgl::models {
                 }
             }
             params.extra = extra;
+        } else if (sd_version_is_lili_pixel(version())) {
+            // The unconditional CFG branch is data-driven: the runner swaps the prompt
+            // features for the model's learned null caption when the mask row is all
+            // zero, so the template's zero_out(negative, "vector") recipe is enough.
+            LiliPixelDiffusionExtra extra;
+            if (condition.c_crossattn.empty()) {
+                throw Error(SD_STATUS_INVALID_ARGUMENT, "LiliPixel draws need prompt embeddings in c_crossattn");
+            }
+            if (params.y == nullptr || params.y->empty()) {
+                throw Error(SD_STATUS_INVALID_ARGUMENT, "LiliPixel draws need a text mask; pass the prompt condition's c_vector rows");
+            }
+            extra.text_mask = params.y;
+            params.extra    = extra;
         } else if (sd_version_is_sensenova_u1(version())) {
             params.extra = SenseNovaU1DiffusionExtra{present(condition.c_input_ids)};
         } else if (sd_version_is_z_image(version()) && !step.controls.empty()) {

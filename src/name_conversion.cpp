@@ -1954,6 +1954,14 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
         }
     }
 
+    if (sd_version_is_lili_pixel(version)) {
+        // The voyage-4-nano head is a bare "linear.weight"; the runner keeps it under
+        // its block name.
+        if (name == "text_encoders.llm.linear.weight") {
+            name = "text_encoders.llm.linear.proj.weight";
+        }
+    }
+
     if (sd_version_is_rd_flow(version)) {
         // The checkpoint strips the "model."/language_model wrapper from the trimmed
         // prompt reader; restore the prefix the LLM runner expects.

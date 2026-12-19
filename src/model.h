@@ -78,6 +78,7 @@ enum SDVersion {
     VERSION_NUCLEUS_IMAGE,
     VERSION_IDEOGRAM4_6,
     VERSION_RD_FLOW_64,
+    VERSION_LILI_PIXEL,
     VERSION_COUNT,
 };
 
@@ -264,6 +265,10 @@ static inline bool sd_version_is_lens(SDVersion version) {
 
 static inline bool sd_version_is_rd_flow(SDVersion version) {
     return version == VERSION_RD_FLOW_64;
+}
+
+static inline bool sd_version_is_lili_pixel(SDVersion version) {
+    return version == VERSION_LILI_PIXEL;
 }
 
 static inline bool sd_version_is_minit2i(SDVersion version) {

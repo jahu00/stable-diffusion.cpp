@@ -19,6 +19,7 @@
 #include "core/util.h"
 #include "json.hpp"
 #include "model/te/clipproj_connector.hpp"
+#include "model/te/lili_pixel_head.hpp"
 #include "model/te/llm.hpp"
 #include "model/te/ph3_image_connector.hpp"
 #include "model/te/t5.hpp"
@@ -35,6 +36,7 @@ struct LLMEmbedder : public Conditioner {
     std::shared_ptr<T5Runner> byt5;
     std::shared_ptr<PH3ImageTextConnectorRunner> ph3_connector;
     std::shared_ptr<ClipProjConnectorRunner> clipproj_connector;
+    std::shared_ptr<LiliPixelTextHeadRunner> lili_head;
 
     bool supports_prompt_images() const override {
         return llm->supports_prompt_images();
@@ -99,6 +101,10 @@ struct LLMEmbedder : public Conditioner {
             arch = LLM::LLMArch::QWEN3_VL;
         } else if (sd_version_is_z_image(version) || sd_version_is_z_image_l2p(version) || version == VERSION_OVIS_IMAGE || version == VERSION_FLUX2_KLEIN) {
             arch = LLM::LLMArch::QWEN3;
+        } else if (version == VERSION_LILI_PIXEL) {
+            // voyage-4-nano: Qwen3-0.6B with bidirectional attention plus a
+            // 1024->2048 embedding head (lili_head below).
+            arch = LLM::LLMArch::QWEN3_BIDIRECTIONAL;
         } else if (version == VERSION_MOSS_IMAGE) {
             arch = LLM::LLMArch::QWEN3_5;
         }
@@ -142,6 +148,13 @@ struct LLMEmbedder : public Conditioner {
                               sd_version_name(version)));
             }
         }
+        if (version == VERSION_LILI_PIXEL) {
+            // convert_tensor_name already renamed the bare head to its block name.
+            if (tensor_storage_map.count(std::string(LiliPixelTextHeadRunner::prefix) + ".proj.weight") == 0) {
+                throw std::runtime_error("LiliPixel needs the voyage-4-nano text encoder with its 1024->2048 embedding head (linear.weight)");
+            }
+            lili_head = std::make_shared<LiliPixelTextHeadRunner>(backend, tensor_storage_map, weight_manager);
+        }
         int pad_id = 151643;
         if (arch == LLM::LLMArch::MISTRAL_SMALL_3_2 || arch == LLM::LLMArch::MINISTRAL_3_3B) {
             pad_id = 11;
@@ -177,6 +190,9 @@ struct LLMEmbedder : public Conditioner {
 
     void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors) override {
         llm->get_param_tensors(tensors, "text_encoders.llm");
+        if (lili_head) {
+            lili_head->get_param_tensors(tensors);
+        }
         if (ph3_connector) {
             ph3_connector->get_param_tensors(tensors);
         }
@@ -194,6 +210,9 @@ struct LLMEmbedder : public Conditioner {
 
     void set_max_graph_vram_bytes(size_t max_vram_bytes) override {
         llm->set_max_graph_vram_bytes(max_vram_bytes);
+        if (lili_head) {
+            lili_head->set_max_graph_vram_bytes(max_vram_bytes);
+        }
         if (ph3_connector) {
             ph3_connector->set_max_graph_vram_bytes(max_vram_bytes);
         }
@@ -207,6 +226,9 @@ struct LLMEmbedder : public Conditioner {
 
     void set_runtime_backends(const std::vector<ggml_backend_t>& backends) override {
         llm->set_runtime_backends(backends);
+        if (lili_head) {
+            lili_head->set_runtime_backends(backends);
+        }
         if (ph3_connector) {
             ph3_connector->set_runtime_backends(backends);
         }
@@ -238,6 +260,9 @@ struct LLMEmbedder : public Conditioner {
 
     void get_layer_split_param_tensors(std::map<std::string, ggml_tensor*>& tensors) override {
         llm->get_param_tensors(tensors, "text_encoders.llm");
+        if (lili_head) {
+            lili_head->get_param_tensors(tensors);
+        }
         if (byt5) {
             byt5->get_param_tensors(tensors, "text_encoders.t5xxl.transformer");
         }
@@ -245,6 +270,9 @@ struct LLMEmbedder : public Conditioner {
 
     void for_each_runner(const std::function<void(GGMLRunner&)>& visit) override {
         visit(*llm);
+        if (lili_head) {
+            visit(*lili_head);
+        }
         if (ph3_connector) {
             visit(*ph3_connector);
         }
@@ -258,6 +286,9 @@ struct LLMEmbedder : public Conditioner {
 
     void set_scale_overrides(float linear_scale, float attn_scale) override {
         llm->set_scale_overrides(linear_scale, attn_scale);
+        if (lili_head) {
+            lili_head->set_scale_overrides(linear_scale, attn_scale);
+        }
         if (ph3_connector) {
             ph3_connector->set_scale_overrides(linear_scale, attn_scale);
         }
@@ -270,6 +301,9 @@ struct LLMEmbedder : public Conditioner {
     }
 
     void set_weight_adapter(const std::shared_ptr<WeightAdapter>& adapter) override {
+        if (lili_head) {
+            lili_head->set_weight_adapter(adapter);
+        }
         if (ph3_connector) {
             ph3_connector->set_weight_adapter(adapter);
         }
@@ -285,6 +319,9 @@ struct LLMEmbedder : public Conditioner {
     }
 
     void runner_end() override {
+        if (lili_head) {
+            lili_head->runner_end();
+        }
         if (ph3_connector) {
             ph3_connector->runner_end();
         }
@@ -1399,6 +1436,53 @@ struct LLMEmbedder : public Conditioner {
             SDCondition result;
             result.c_crossattn = std::move(hidden_states);  // [2560, L]
             result.c_vector    = mask.empty() ? sd::Tensor<float>::full({len}, 1.f) : std::move(mask);  // token key-padding mask
+            return result;
+        } else if (version == VERSION_LILI_PIXEL) {
+            // Raw caption tokens, no chat template: voyage-4-nano is a bidirectional
+            // Qwen3 tower tapped after the final norm and projected by the
+            // 1024->2048 embedding head. Ref: pipeline.py encode_prompts (96 tokens).
+            const int64_t t0                  = ggml_time_ms();
+            constexpr int lilipixel_max_length = 96;  // TEXT_LEN
+            prompt                           = conditioner_params.text;
+            prompt_attn_range                = {0, 0};
+            prompt_template_encode_start_idx = 0;
+            out_layers                       = {static_cast<int>(llm->config.num_layers + 1)};  // final-norm tap
+
+            sd::Tensor<float> mask;
+            auto hidden_states = encode_prompt(n_threads,
+                                               prompt,
+                                               prompt_attn_range,
+                                               0,
+                                               0,
+                                               image_embeds,
+                                               out_layers,
+                                               0,
+                                               false,
+                                               lilipixel_max_length,
+                                               {},
+                                               {},
+                                               "",
+                                               &mask);
+            if (hidden_states.empty()) {
+                return {};
+            }
+            if (hidden_states.shape()[1] > lilipixel_max_length) {
+                throw std::runtime_error("LiliPixel prompts are truncated to 96 tokens");
+            }
+            if (lili_head) {
+                auto projected = lili_head->compute(n_threads, hidden_states);  // [2048, L]
+                if (projected.empty()) {
+                    throw std::runtime_error("LiliPixel embedding head projection failed");
+                }
+                hidden_states = std::move(projected);
+            }
+
+            int64_t t1 = ggml_time_ms();
+            LOG_INFO("computing condition graph completed, taking %" PRId64 " ms", t1 - t0);
+
+            SDCondition result;
+            result.c_crossattn = std::move(hidden_states);  // [2048, L]
+            result.c_vector    = mask.empty() ? sd::Tensor<float>::full({hidden_states.shape()[1]}, 1.f) : std::move(mask);
             return result;
         } else if (sd_version_is_pid(version)) {
             prompt                            = system_prefix("");
