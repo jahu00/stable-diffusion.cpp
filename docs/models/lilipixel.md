@@ -109,8 +109,9 @@ guidance 3.
 #### A scene at 64 x 64
 
 The 64 x 64 canvas uses patch size 2 (a separate projection and output head) and
-draws full-frame scenes; the reference suggests prefixing scene captions with
-`realistic photo, `.
+draws full-frame scenes. Scene captions follow the training pattern — subject,
+action, `on <colour> background` — and prefixing with `realistic photo, `
+enables the model's realism mode.
 
 **Windows (PowerShell)**
 
@@ -119,7 +120,7 @@ draws full-frame scenes; the reference suggests prefixing scene captions with
   --model ..\models\lilipixel\diffusion_pytorch_model.safetensors `
   --llm ..\models\lilipixel\voyage-4-nano-model.safetensors `
   --tokenizer ..\models\lilipixel\tokenizer.json `
-  --prompt "realistic photo, a small wooden cabin in a forest" `
+  --prompt "realistic photo, a small wooden cabin on a green forest background" `
   --steps 50 --cfg-scale 3 --width 64 --height 64 --seed 11 -o cabin.png
 ```
 
@@ -130,7 +131,7 @@ draws full-frame scenes; the reference suggests prefixing scene captions with
   --model ../models/lilipixel/diffusion_pytorch_model.safetensors \
   --llm ../models/lilipixel/voyage-4-nano-model.safetensors \
   --tokenizer ../models/lilipixel/tokenizer.json \
-  --prompt "realistic photo, a small wooden cabin in a forest" \
+  --prompt "realistic photo, a small wooden cabin on a green forest background" \
   --steps 50 --cfg-scale 3 --width 64 --height 64 --seed 11 -o cabin.png
 ```
 
@@ -159,9 +160,23 @@ on a GPU and about a minute on CPU.
 
 - The canvas must be exactly 16, 32 or 64; other sizes are rejected. img2img,
   masking and preview are not supported.
-- The output is RGBA; sprites come back with a transparent background. For the
-  best sprite results append `, transparent background` to the caption; for 64 x
-  64 scenes the reference suggests the `realistic photo, ` prefix.
+- **16 x 16 and 32 x 32 always come back with a transparent background; 64 x
+  64 is never transparent** — the 64 x 64 canvas was trained without transparent
+  pixels, so its alpha channel is effectively opaque and it is RGB-only in
+  practice. Do not ask 64 x 64 for sprites on transparency; use 16 or 32.
+- For the best sprite results append `, transparent background` to the caption
+  (the exact phrase from the training captions). For 64 x 64 scenes use the
+  training pattern — subject, action, `on <colour> background` — and prefix with
+  `realistic photo, ` for realism mode.
+- Keep prompts simple and descriptive. The model has not been trained to
+  generate text, and niche objects read better described than named (prompt "a
+  cute light blue shark plushy" rather than a brand name).
+- Subject counts are limited: more than one subject is hard at 16 x 16, more
+  than about three at 32 x 32, and complex 64 x 64 scenes can become incoherent.
+  64 x 64 also hallucinates subjects most often — the model card suggests
+  8-16 candidates there.
+- Specific prompts (shapes, arrows, exact colours) can benefit from raising the
+  guidance above the default 3, e.g. `--cfg-scale 3.5`.
 - `--negative-prompt` has no effect: the model's unconditional CFG branch swaps
   in a learned null caption, and that is the only negative condition it knows.
 - Captions are capped at 96 tokens; longer captions are cut from the end. There
