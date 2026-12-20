@@ -21,6 +21,19 @@ weights are permissively licensed: the drawing model under
 reader under Apache-2.0; OpenMDW-1.1 places no restriction on commercial use or
 on generated outputs (redistribution must retain the licence and notices).
 
+Any weight load type works for the drawing model. A GGUF export at the stored
+f32 is byte-identical to the safetensors run; `q8_0` (0.2 GiB) is visually
+indistinguishable; `q4_K` (0.1 GiB) still draws correct sprites with slightly
+softer detail; and loading the safetensors with `--type f16` shifts only a few
+pixel values.
+
+```sh
+./bin/sd-cli -M convert \
+  -m ../models/lilipixel/diffusion_pytorch_model.safetensors \
+  -o ../models/lilipixel/lilipixel-q8_0.gguf \
+  --type q8_0
+```
+
 ## Usage
 
 ### Web UI
