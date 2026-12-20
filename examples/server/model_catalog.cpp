@@ -237,8 +237,10 @@ static void apply_recipe_defaults(const json& defaults, SDGenerationParams& para
         const bool dimension    = field == "width" || field == "height";
         const int64_t maximum   = dimension || field == "video_frames" ? 4096 : field == "fps" ? 240
                                                                                                : 1000;
-        const int64_t minimum   = dimension ? 64 : field == "shifted_timestep" ? 0
-                                                                               : 1;
+        // Recipe defaults only preset the UI; pixel-space models draw 16/32/64
+        // canvases, so the floor is small, not the VAE-era 64.
+        const int64_t minimum   = dimension ? 8 : field == "shifted_timestep" ? 0
+                                             : 1;
         if ((value < minimum || value > maximum) && !(field == "high_noise_steps" && value == -1)) {
             throw std::runtime_error(std::string(key) + " is out of range");
         }
