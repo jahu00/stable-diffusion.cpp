@@ -252,16 +252,16 @@ namespace sd::api {
         const int multiple     = scale * definition.geometry.diffusion_down_factor;
         // Both draw in pixel space at one fixed size rather than adapting to the
         // requested canvas.
-        values["width"]        = sd_version_is_minit2i(definition.version) ? 512
-                                 : sd_version_is_rd_flow(definition.version) ? 64
-                                 : sd_version_is_lili_pixel(definition.version) ? lilipixel_canvas(image.width)
-                                 : sd::align_image_dimension(image.width, multiple);
-        values["height"]       = sd_version_is_minit2i(definition.version) ? 512
-                                 : sd_version_is_rd_flow(definition.version) ? 64
-                                 : sd_version_is_lili_pixel(definition.version) ? lilipixel_canvas(image.height)
-                                 : sd::align_image_dimension(image.height, multiple);
-        const auto axes        = tiling_options(image.vae_tiling_params, image.circular_x, image.circular_y);
-        auto schedule_options  = nlohmann::json::object();
+        values["width"]       = sd_version_is_minit2i(definition.version)      ? 512
+                                : sd_version_is_rd_flow(definition.version)    ? 64
+                                : sd_version_is_lili_pixel(definition.version) ? lilipixel_canvas(image.width)
+                                                                               : sd::align_image_dimension(image.width, multiple);
+        values["height"]      = sd_version_is_minit2i(definition.version)      ? 512
+                                : sd_version_is_rd_flow(definition.version)    ? 64
+                                : sd_version_is_lili_pixel(definition.version) ? lilipixel_canvas(image.height)
+                                                                               : sd::align_image_dimension(image.height, multiple);
+        const auto axes       = tiling_options(image.vae_tiling_params, image.circular_x, image.circular_y);
+        auto schedule_options = nlohmann::json::object();
         if (std::isfinite(image.sample_params.flow_shift))
             schedule_options["flow_shift"] = image.sample_params.flow_shift;
         if (image.sample_params.extra_sample_args && *image.sample_params.extra_sample_args)
@@ -346,7 +346,7 @@ namespace sd::api {
         request.flags["encode_negative"] = image.sample_params.guidance.txt_cfg != 1.f || use_apg || request.flags.value("image_guidance", false) ||
                                            method == EULER_CFG_PP_SAMPLE_METHOD || method == EULER_A_CFG_PP_SAMPLE_METHOD ||
                                            std::any_of(guidance_schedule.begin(), guidance_schedule.end(), [](float scale) { return scale != 1.f; });
-        request.flags["shared_rng"]      = sampler_type == settings.rng_type;
+        request.flags["shared_rng"] = sampler_type == settings.rng_type;
         if (sampler_type != settings.rng_type)
             values["sampler_rng_type"] = sd_rng_type_name(sampler_type);
         prepare_hires_program(request);

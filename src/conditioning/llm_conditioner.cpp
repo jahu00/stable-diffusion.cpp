@@ -734,9 +734,9 @@ struct LLMEmbedder : public Conditioner {
         bool max_length_includes_template = false;
         auto system_prefix                = [&](const std::string& prefix) {
             auto format = version == VERSION_FLUX2      ? sd::prompt_templates::RoleFormat::Mistral
-                          : sd_version_is_lens(version) ? sd::prompt_templates::RoleFormat::GPTOSS
-                          : sd_version_is_pid(version)  ? sd::prompt_templates::RoleFormat::Gemma
-                                                        : sd::prompt_templates::RoleFormat::ChatML;
+                                         : sd_version_is_lens(version) ? sd::prompt_templates::RoleFormat::GPTOSS
+                                         : sd_version_is_pid(version)  ? sd::prompt_templates::RoleFormat::Gemma
+                                                                       : sd::prompt_templates::RoleFormat::ChatML;
             auto result = sd::prompt_templates::with_system(prefix, conditioner_params.system_prompt, format);
             if (result != prefix && !dynamic_template_crop) {
                 std::vector<int> before, after;
@@ -1387,7 +1387,7 @@ struct LLMEmbedder : public Conditioner {
         } else if (sd_version_is_rd_flow(version)) {
             // Raw caption tokens, no chat template, Qwen3-VL cut at 27 layers through
             // the final norm. Ref: rdflow/text.py.
-            const int64_t t0                  = ggml_time_ms();
+            const int64_t t0                 = ggml_time_ms();
             constexpr int rd_flow_max_length = 512;  // TEXT_LEN
             prompt                           = conditioner_params.text;
             prompt_attn_range                = {0, 0};
@@ -1434,19 +1434,19 @@ struct LLMEmbedder : public Conditioner {
             LOG_INFO("computing condition graph completed, taking %" PRId64 " ms", t1 - t0);
 
             SDCondition result;
-            result.c_crossattn = std::move(hidden_states);  // [2560, L]
+            result.c_crossattn = std::move(hidden_states);                                              // [2560, L]
             result.c_vector    = mask.empty() ? sd::Tensor<float>::full({len}, 1.f) : std::move(mask);  // token key-padding mask
             return result;
         } else if (version == VERSION_LILI_PIXEL) {
             // Raw caption tokens, no chat template: voyage-4-nano is a bidirectional
             // Qwen3 tower tapped after the final norm and projected by the
             // 1024->2048 embedding head. Ref: pipeline.py encode_prompts (96 tokens).
-            const int64_t t0                  = ggml_time_ms();
+            const int64_t t0                   = ggml_time_ms();
             constexpr int lilipixel_max_length = 96;  // TEXT_LEN
-            prompt                           = conditioner_params.text;
-            prompt_attn_range                = {0, 0};
-            prompt_template_encode_start_idx = 0;
-            out_layers                       = {static_cast<int>(llm->config.num_layers + 1)};  // final-norm tap
+            prompt                             = conditioner_params.text;
+            prompt_attn_range                  = {0, 0};
+            prompt_template_encode_start_idx   = 0;
+            out_layers                         = {static_cast<int>(llm->config.num_layers + 1)};  // final-norm tap
 
             sd::Tensor<float> mask;
             auto hidden_states = encode_prompt(n_threads,

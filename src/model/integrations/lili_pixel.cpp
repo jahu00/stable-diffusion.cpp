@@ -37,8 +37,8 @@ const std::vector<ModelDefinition>& lilipixel_definitions() {
             ModelDefinition definition;
             definition.version = VERSION_LILI_PIXEL;
             // down_factor 1 (pixel space), 4 "latent"/image channels = RGBA.
-            definition.geometry      = {1, 4, 4};
-            definition.name          = "LiliPixel V1";
+            definition.geometry                       = {1, 4, 4};
+            definition.name                           = "LiliPixel V1";
             definition.id                             = "lilipixel";
             definition.traits.is_dit                  = true;
             definition.traits.fake_vae                = true;
@@ -47,9 +47,9 @@ const std::vector<ModelDefinition>& lilipixel_definitions() {
             definition.sampling.default_scheduler     = DISCRETE_SCHEDULER;
             // Model card recommendations: cfg 3.0 with 30 steps at 16/32 and 50 at 64;
             // 30 is the single default (50 only helps marginally at 64).
-            definition.sampling.default_sample_steps  = 30;
-            definition.sampling.default_txt_cfg       = 3.f;
-            definition.build                          = build_lili_pixel;
+            definition.sampling.default_sample_steps = 30;
+            definition.sampling.default_txt_cfg      = 3.f;
+            definition.build                         = build_lili_pixel;
             result.push_back(std::move(definition));
         }
         return result;

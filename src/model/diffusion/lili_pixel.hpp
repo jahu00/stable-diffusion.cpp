@@ -67,10 +67,14 @@ namespace LiliPixel {
         // res_emb index: 16 -> 0, 32 -> 1, 64 -> 2.
         int res_index(int64_t size) const {
             switch (size) {
-                case 16: return 0;
-                case 32: return 1;
-                case 64: return 2;
-                default: throw std::runtime_error("LiliPixel supports 16, 32 or 64 pixel canvases");
+                case 16:
+                    return 0;
+                case 32:
+                    return 1;
+                case 64:
+                    return 2;
+                default:
+                    throw std::runtime_error("LiliPixel supports 16, 32 or 64 pixel canvases");
             }
         }
 
@@ -92,9 +96,9 @@ namespace LiliPixel {
         const int64_t half = dim / 2;
         sd::Tensor<float> out({dim, 1, 1});
         for (int64_t j = 0; j < half; ++j) {
-            const float a = t1000 * std::exp(-std::log(10000.0f) * (float)j / (float)half);
-            out[(size_t)j]           = std::cos(a);
-            out[(size_t)(half + j)]  = std::sin(a);
+            const float a           = t1000 * std::exp(-std::log(10000.0f) * (float)j / (float)half);
+            out[(size_t)j]          = std::cos(a);
+            out[(size_t)(half + j)] = std::sin(a);
         }
         return out;
     }
@@ -117,11 +121,11 @@ namespace LiliPixel {
         // [half, 1, seq, 1] is column-major, so token t starts at t * half.
         auto fill = [&](int64_t token, float y, float x) {
             for (int64_t j = 0; j < n_freq; ++j) {
-                const float inv = std::pow(10000.0f, -(float)j / (float)n_freq);
-                cos[(token * half) + j]              = std::cos(y * inv);
-                sin[(token * half) + j]              = std::sin(y * inv);
-                cos[(token * half) + n_freq + j]     = std::cos(x * inv);
-                sin[(token * half) + n_freq + j]     = std::sin(x * inv);
+                const float inv                  = std::pow(10000.0f, -(float)j / (float)n_freq);
+                cos[(token * half) + j]          = std::cos(y * inv);
+                sin[(token * half) + j]          = std::sin(y * inv);
+                cos[(token * half) + n_freq + j] = std::cos(x * inv);
+                sin[(token * half) + n_freq + j] = std::sin(x * inv);
             }
         };
         for (int64_t i = 0; i < cfg.text_len; ++i) {
@@ -139,10 +143,10 @@ namespace LiliPixel {
     // token f_dim rows hold feature (c, py, px) in c-major order and the token axis
     // runs iy*nx+ix, matching pipeline.py patchify's (nh, nw, C, p, p) reshape.
     inline std::vector<int32_t> patchify_index(const LiliPixelConfig& cfg, int64_t size) {
-        const int p          = cfg.patch_for(size);
-        const int64_t nx     = size / p;
-        const int64_t n      = nx * nx;
-        const int64_t f_dim  = cfg.channels * p * p;
+        const int p         = cfg.patch_for(size);
+        const int64_t nx    = size / p;
+        const int64_t n     = nx * nx;
+        const int64_t f_dim = cfg.channels * p * p;
         std::vector<int32_t> idx((size_t)f_dim * (size_t)n);
         for (int64_t tok = 0; tok < n; ++tok) {
             const int64_t iy = tok / nx;
@@ -160,10 +164,10 @@ namespace LiliPixel {
 
     // Inverse gather: [x + size*y + size*size*c] <- flat token features.
     inline std::vector<int32_t> unpatchify_index(const LiliPixelConfig& cfg, int64_t size) {
-        const int p          = cfg.patch_for(size);
-        const int64_t nx     = size / p;
-        const int64_t n      = nx * nx;
-        const int64_t f_dim  = cfg.channels * p * p;
+        const int p         = cfg.patch_for(size);
+        const int64_t nx    = size / p;
+        const int64_t n     = nx * nx;
+        const int64_t f_dim = cfg.channels * p * p;
         std::vector<int32_t> idx((size_t)size * (size_t)size * (size_t)cfg.channels);
         for (int64_t y = 0; y < size; ++y) {
             for (int64_t x = 0; x < size; ++x) {
@@ -212,9 +216,9 @@ namespace LiliPixel {
         }
 
         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* mod, ggml_tensor* cos, ggml_tensor* sin) {
-            auto g    = ctx->ggml_ctx;
-            auto sh1  = comp(ctx, mod, 0), sc1 = comp(ctx, mod, 1), g1 = comp(ctx, mod, 2);
-            auto sh2  = comp(ctx, mod, 3), sc2 = comp(ctx, mod, 4), g2 = comp(ctx, mod, 5);
+            auto g   = ctx->ggml_ctx;
+            auto sh1 = comp(ctx, mod, 0), sc1 = comp(ctx, mod, 1), g1 = comp(ctx, mod, 2);
+            auto sh2 = comp(ctx, mod, 3), sc2 = comp(ctx, mod, 4), g2 = comp(ctx, mod, 5);
             const int64_t n_head = cfg.n_heads;
             const int64_t S      = x->ne[1];
 
@@ -223,8 +227,8 @@ namespace LiliPixel {
                 return block->forward(ctx, h);
             };
 
-            auto h1 = ggml_ext_modulate(ctx, norm("norm1", x), sh1, sc1);
-            auto qkv = std::dynamic_pointer_cast<Linear>(blocks["qkv"])->forward(ctx, h1);  // [3d, S, 1]
+            auto h1    = ggml_ext_modulate(ctx, norm("norm1", x), sh1, sc1);
+            auto qkv   = std::dynamic_pointer_cast<Linear>(blocks["qkv"])->forward(ctx, h1);  // [3d, S, 1]
             auto slice = [&](int i) {
                 auto t = ggml_cont(g, ggml_view_3d(g, qkv, cfg.dim, S, 1, qkv->nb[1], qkv->nb[2], (size_t)i * cfg.dim * qkv->nb[0]));
                 return ggml_reshape_4d(g, t, cfg.head_dim, n_head, S, 1);
@@ -235,10 +239,10 @@ namespace LiliPixel {
             // Rotate-half rope with cos/sin [head_dim/2, 1, S, 1] broadcast over heads.
             auto rope = [&](ggml_tensor* t) {
                 const int64_t hd = cfg.head_dim;
-                auto x0 = ggml_cont(g, ggml_view_4d(g, t, hd / 2, n_head, S, 1, t->nb[1], t->nb[2], t->nb[3], 0));
-                auto x1 = ggml_cont(g, ggml_view_4d(g, t, hd / 2, n_head, S, 1, t->nb[1], t->nb[2], t->nb[3], (size_t)(hd / 2) * t->nb[0]));
-                auto o0 = ggml_sub(g, ggml_mul(g, x0, cos), ggml_mul(g, x1, sin));
-                auto o1 = ggml_add(g, ggml_mul(g, x0, sin), ggml_mul(g, x1, cos));
+                auto x0          = ggml_cont(g, ggml_view_4d(g, t, hd / 2, n_head, S, 1, t->nb[1], t->nb[2], t->nb[3], 0));
+                auto x1          = ggml_cont(g, ggml_view_4d(g, t, hd / 2, n_head, S, 1, t->nb[1], t->nb[2], t->nb[3], (size_t)(hd / 2) * t->nb[0]));
+                auto o0          = ggml_sub(g, ggml_mul(g, x0, cos), ggml_mul(g, x1, sin));
+                auto o1          = ggml_add(g, ggml_mul(g, x0, sin), ggml_mul(g, x1, cos));
                 return ggml_concat(g, o0, o1, 0);
             };
             q = rope(q);
@@ -260,15 +264,15 @@ namespace LiliPixel {
     };
 
     struct LiliPixelModelInputs {
-        ggml_tensor* x_img   = nullptr;  // [size, size, 4, 1] noisy pixels
-        ggml_tensor* feats   = nullptr;  // [enc_dim, L, 1] prompt features (null when unconditional)
-        ggml_tensor* mask3   = nullptr;  // [1, 96, 1] 1 = valid caption token
-        ggml_tensor* mask3_inv = nullptr;  // [1, 96, 1] complement of mask3
-        ggml_tensor* count   = nullptr;  // [1, 1, 1] number of pooled tokens (>= 1)
-        ggml_tensor* temb    = nullptr;  // [768, 1, 1] timestep embedding (host)
-        ggml_tensor* res_id  = nullptr;  // [1, 1, 1] i32 resolution embedding index
-        ggml_tensor* cos     = nullptr;  // [24, 1, seq, 1]
-        ggml_tensor* sin     = nullptr;
+        ggml_tensor* x_img        = nullptr;  // [size, size, 4, 1] noisy pixels
+        ggml_tensor* feats        = nullptr;  // [enc_dim, L, 1] prompt features (null when unconditional)
+        ggml_tensor* mask3        = nullptr;  // [1, 96, 1] 1 = valid caption token
+        ggml_tensor* mask3_inv    = nullptr;  // [1, 96, 1] complement of mask3
+        ggml_tensor* count        = nullptr;  // [1, 1, 1] number of pooled tokens (>= 1)
+        ggml_tensor* temb         = nullptr;  // [768, 1, 1] timestep embedding (host)
+        ggml_tensor* res_id       = nullptr;  // [1, 1, 1] i32 resolution embedding index
+        ggml_tensor* cos          = nullptr;  // [24, 1, seq, 1]
+        ggml_tensor* sin          = nullptr;
         ggml_tensor* patch_gather = nullptr;  // [f_dim, n, 1] i32
         ggml_tensor* unp_gather   = nullptr;  // [size*size*4, 1, 1] i32
     };
@@ -279,12 +283,12 @@ namespace LiliPixel {
 
         LiliPixelModel(const LiliPixelConfig& cfg)
             : cfg(cfg) {
-            blocks["x_projs.1"] = std::make_shared<Linear>(cfg.channels * 1 * 1, cfg.dim, false);
-            blocks["x_projs.2"] = std::make_shared<Linear>(cfg.channels * 2 * 2, cfg.dim, false);
-            blocks["outs.1"]    = std::make_shared<Linear>(cfg.dim, cfg.channels * 1 * 1, true);
-            blocks["outs.2"]    = std::make_shared<Linear>(cfg.dim, cfg.channels * 2 * 2, true);
-            blocks["txt_norm"]  = std::make_shared<RMSNorm>(cfg.enc_dim, 1e-6f);
-            blocks["txt_proj"]  = std::make_shared<Linear>(cfg.enc_dim, cfg.dim, false);
+            blocks["x_projs.1"]  = std::make_shared<Linear>(cfg.channels * 1 * 1, cfg.dim, false);
+            blocks["x_projs.2"]  = std::make_shared<Linear>(cfg.channels * 2 * 2, cfg.dim, false);
+            blocks["outs.1"]     = std::make_shared<Linear>(cfg.dim, cfg.channels * 1 * 1, true);
+            blocks["outs.2"]     = std::make_shared<Linear>(cfg.dim, cfg.channels * 2 * 2, true);
+            blocks["txt_norm"]   = std::make_shared<RMSNorm>(cfg.enc_dim, 1e-6f);
+            blocks["txt_proj"]   = std::make_shared<Linear>(cfg.enc_dim, cfg.dim, false);
             blocks["time_mlp.0"] = std::make_shared<Linear>(cfg.dim, cfg.dim, true);
             blocks["time_mlp.2"] = std::make_shared<Linear>(cfg.dim, cfg.dim, true);
             blocks["mod"]        = std::make_shared<Linear>(cfg.dim, 6 * cfg.dim, true);
@@ -295,17 +299,17 @@ namespace LiliPixel {
         }
 
         void init_params(ggml_context* ctx, const String2TensorStorage&, const std::string = "") override {
-            params["pad_emb"]       = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, cfg.dim);
-            params["null_txt"]      = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, cfg.dim, cfg.text_len);
+            params["pad_emb"]        = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, cfg.dim);
+            params["null_txt"]       = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, cfg.dim, cfg.text_len);
             params["res_emb.weight"] = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, cfg.dim, 3);
         }
 
         // The full network. x_img: [size, size, 4, 1]; returns the velocity v.
         ggml_tensor* forward(GGMLRunnerContext* ctx, const LiliPixelModelInputs& in, int64_t size) {
-            auto g       = ctx->ggml_ctx;
-            const int p  = cfg.patch_for(size);
-            const int64_t nx = size / p;
-            const int64_t n  = nx * nx;
+            auto g              = ctx->ggml_ctx;
+            const int p         = cfg.patch_for(size);
+            const int64_t nx    = size / p;
+            const int64_t n     = nx * nx;
             const int64_t f_dim = cfg.channels * p * p;
 
             // ---- patchify: gather the pixel grid into patch tokens ----
@@ -321,15 +325,14 @@ namespace LiliPixel {
             if (unconditional) {
                 txt = ggml_reshape_3d(g, params["null_txt"], cfg.dim, cfg.text_len, 1);
             } else {
-                auto normed = std::dynamic_pointer_cast<RMSNorm>(blocks["txt_norm"])->forward(ctx, in.feats);
-                auto projected = std::dynamic_pointer_cast<Linear>(blocks["txt_proj"])->forward(ctx, normed);  // [dim, L, 1]
+                auto normed       = std::dynamic_pointer_cast<RMSNorm>(blocks["txt_norm"])->forward(ctx, in.feats);
+                auto projected    = std::dynamic_pointer_cast<Linear>(blocks["txt_proj"])->forward(ctx, normed);  // [dim, L, 1]
                 const int64_t pad = cfg.text_len - projected->ne[1];
-                auto pad_rows = pad > 0
-                                      ? ggml_reshape_3d(g, ggml_repeat(g, params["pad_emb"],
-                                                                       ggml_new_tensor_4d(g, GGML_TYPE_F32, cfg.dim, pad, 1, 1)),
-                                                        cfg.dim, pad, 1)
-                                      : nullptr;
-                txt = pad_rows ? ggml_concat(g, projected, pad_rows, 1) : projected;
+                auto pad_rows     = pad > 0
+                                        ? ggml_reshape_3d(g, ggml_repeat(g, params["pad_emb"], ggml_new_tensor_4d(g, GGML_TYPE_F32, cfg.dim, pad, 1, 1)),
+                                                          cfg.dim, pad, 1)
+                                        : nullptr;
+                txt               = pad_rows ? ggml_concat(g, projected, pad_rows, 1) : projected;
                 // Replace masked positions with pad_emb exactly like the reference's
                 // torch.where (production callers pass only valid tokens, but padded
                 // feature rows must not leak through either).
@@ -362,14 +365,14 @@ namespace LiliPixel {
             auto seq = ggml_concat(g, txt, img, 1);  // [dim, 96 + n, 1]
 
             for (int64_t i = 0; i < cfg.n_layers; ++i) {
-                auto block  = std::dynamic_pointer_cast<LiliPixelBlock>(blocks["blocks." + std::to_string(i)]);
-                auto table  = ggml_reshape_3d(g, block->table(), cfg.dim, 6, 1);
+                auto block    = std::dynamic_pointer_cast<LiliPixelBlock>(blocks["blocks." + std::to_string(i)]);
+                auto table    = ggml_reshape_3d(g, block->table(), cfg.dim, 6, 1);
                 auto blockmod = ggml_add(g, mod, table);  // broadcast is identity here
-                seq = block->forward(ctx, seq, blockmod, in.cos, in.sin);
+                seq           = block->forward(ctx, seq, blockmod, in.cos, in.sin);
             }
 
             // ---- head: drop the caption rows, project, unpatchify ----
-            seq = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_out"])->forward(ctx, seq);
+            seq              = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_out"])->forward(ctx, seq);
             auto pixels_only = ggml_cont(g, ggml_view_3d(g, seq, cfg.dim, n, 1, seq->nb[1], seq->nb[2], (size_t)cfg.text_len * seq->nb[1]));
             auto out         = std::dynamic_pointer_cast<Linear>(blocks["outs." + std::to_string(p)])->forward(ctx, pixels_only);  // [f_dim, n, 1]
             auto out_flat    = ggml_reshape_4d(g, out, 1, f_dim * n, 1, 1);
@@ -453,7 +456,7 @@ namespace LiliPixel {
                 count = (float)config.text_len;
             } else {
                 for (int64_t i = 0; i < tokens; ++i) {
-                    mask3[(size_t)i] = mask[i] > 0.f ? 1.f : 0.f;
+                    mask3[(size_t)i]     = mask[i] > 0.f ? 1.f : 0.f;
                     mask3_inv[(size_t)i] = 1.f - mask3[(size_t)i];
                     count += mask3[(size_t)i];
                 }
@@ -472,8 +475,8 @@ namespace LiliPixel {
             sd::Tensor<float> feats_3d;
             const sd::Tensor<float>* feats_in = &feats;
             if (feats.dim() == 2 && !unconditional) {
-                feats_3d  = reshape_rank2(feats);
-                feats_in  = &feats_3d;
+                feats_3d = reshape_rank2(feats);
+                feats_in = &feats_3d;
             }
             sd::Tensor<float> v;
             ggml_tensor* graph_out = nullptr;
@@ -533,12 +536,12 @@ namespace LiliPixel {
         const std::pair<sd::Tensor<int32_t>, sd::Tensor<int32_t>>& cached_gathers(int64_t size) {
             auto it = gather_cache_.find(size);
             if (it == gather_cache_.end()) {
-                const auto pix = patchify_index(config, size);
-                const auto unp = unpatchify_index(config, size);
-                const int p    = config.patch_for(size);
+                const auto pix      = patchify_index(config, size);
+                const auto unp      = unpatchify_index(config, size);
+                const int p         = config.patch_for(size);
                 const int64_t n     = (size / p) * (size / p);
                 const int64_t f_dim = config.channels * p * p;
-                it = gather_cache_
+                it                  = gather_cache_
                          .emplace(size, std::pair<sd::Tensor<int32_t>, sd::Tensor<int32_t>>{
                                             sd::Tensor<int32_t>({f_dim * n, 1, 1}, pix),
                                             sd::Tensor<int32_t>({size * size * config.channels, 1, 1}, unp)})
